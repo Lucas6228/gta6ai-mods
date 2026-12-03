@@ -1,33 +1,33 @@
-# 🧩 GTO VI Mod Helper Framework (Core Loader)
+# 🧩 GTO VI Mod Helper API (Ultimate Core Loader v3.0)
 
-Welcome to the official **Mod Helper Framework** for *Grand Theft Otomatic VI* (`https://lucas6228.github.io/gta6ai/`). 
+Welcome to the official developer documentation for the **Headless Mod Helper API Framework** (`v3.0.0`) for *Grand Theft Otomatic VI* (`https://lucas6228.github.io/gta6ai/`).
 
-Modeled after core mod loaders like the Minecraft Fabric API, BTD6 Mod Helper, and MelonLoader, this framework provides a centralized event bus, shared UI registry, persistent configuration system, and plugin management API. It allows developers and modders to write modular sub-mods that hook into the game seamlessly without duplicating boilerplate or breaking the game engine.
+Modeled after advanced core loaders like the Minecraft Fabric API and MelonLoader, this framework provides a clean, headless runtime environment. It supplies global plugin registration, a robust event bus, isolated persistent storage, and built-in entity query utilities without injecting unwanted UI bloat.
 
 ---
 
 ## 🚀 Installation & Setup
 
 1. Make sure you have **Tampermonkey** installed in your browser.
-2. Create a new userscript and install the **Mod Helper Core Loader** (`gto_mod_helper.user.js`).
-3. Ensure your Tampermonkey header matches the target 2D game URL strictly:
+2. Create a new userscript and install the **Mod Helper API Core Loader** (`gto_mod_helper.user.js`).
+3. Ensure your Tampermonkey metadata header restricts execution strictly to the 2D game path:
    ```javascript
    // @match https://lucas6228.github.io/gta6ai/
    // @match https://lucas6228.github.io/gta6ai/index.html
    ```
-4. Open the game. Press **`F2`** to open or close the **Mod Helper Dashboard** at any time.
+4. Open the game. The headless core initializes automatically in the background, making `window.GTOModHelper` available for all downstream sub-mods.
 
 ---
 
-## 🔌 Writing a Sub-Mod (Plugin API)
+## 🔌 Writing a Sub-Mod
 
-Other scripts can register themselves to the Mod Helper framework using `window.GTOModHelper.register()`. Here is an example of a complete sub-mod:
+Modular sub-mods register themselves to the core loader using `window.GTOModHelper.register()`. Here is an example of a complete sub-mod utilizing the v3.0 API features (event listeners, utility finders, and scoped config):
 
 ```javascript
 // ==UserScript==
-// @name         GTO VI Sub-Mod: Infinite Ammo & Speed Boost
+// @name         GTO VI Sub-Mod: Cop Radar & Auto-Heal
 // @namespace    http://tampermonkey.net/
-// @version      1.0
+// @version      3.0
 // @match        https://lucas6228.github.io/gta6ai/
 // @match        https://lucas6228.github.io/gta6ai/index.html
 // @grant        unsafeWindow
@@ -37,47 +37,45 @@ Other scripts can register themselves to the Mod Helper framework using `window.
 (function() {
     'use strict';
 
-    // Poll until the Core Mod Helper is loaded
     const waitForHelper = setInterval(() => {
         if (unsafeWindow.GTOModHelper) {
             clearInterval(waitForHelper);
 
-            // Register your plugin with the Mod Helper framework
             unsafeWindow.GTOModHelper.register({
-                id: 'my_custom_plugin',
-                name: 'Super Speed & Ammo',
+                id: 'cop_radar_mod',
+                name: 'Cop Radar & Auto-Heal',
                 version: '1.0.0',
                 author: 'YourName'
-            }, ({ api, helper, config }) => {
+            }, ({ api, helper, config, events, utils }) => {
                 
-                helper.log('MyPlugin', 'Sub-mod initialized successfully!');
+                helper.log('Radar', 'Sub-mod initialized successfully!');
 
-                // 1. Persistent Storage Example
-                let boostEnabled = config.get('boost_active', true);
+                // 1. Persistent Storage Configuration
+                let autoHealEnabled = config.get('auto_heal', true);
 
-                // 2. Register a custom UI section into the F2 Mod Helper menu
-                helper.registerUISection('my_plugin_ui', () => `
-                    <div style="font-size: 11px; font-weight: bold; color: #38bdf8; margin: 6px 0;">MY PLUGIN CONTROLS</div>
-                    <button id="plugin-boost-btn" style="background: #0284c7; color: white; border: none; padding: 6px; border-radius: 6px; font-size: 11px; font-weight: bold; cursor: pointer; width: 100%;">
-                        Toggle Speed Boost
-                    </button>
-                `);
+                // 2. Listen to custom framework events
+                events.on('carJacked', (data) => {
+                    helper.notify('Vehicle Jacked', `Speeding away in a ${data.car.color} car!`);
+                });
 
-                setTimeout(() => {
-                    const btn = document.getElementById('plugin-boost-btn');
-                    if (btn) {
-                        btn.addEventListener('click', () => {
-                            boostEnabled = !boostEnabled;
-                            config.set('boost_active', boostEnabled);
-                            helper.notify('Super Speed', `Boost is now ${boostEnabled ? 'ON' : 'OFF'}`);
-                        });
-                    }
-                }, 400);
+                events.on('crimeCommitted', (data) => {
+                    helper.log('Radar', `Crime detected! Wanted level increased to: ${data.wantedLevel}`);
+                });
 
-                // 3. Hook into the game loop via GameModAPI
+                // 3. Hook into the main frame update loop
                 api.on('update', (dt) => {
-                    if (boostEnabled && api.state.player && api.state.player.car) {
-                        api.state.player.car.speed = 500;
+                    const p = api.state.player;
+                    if (!p) return;
+
+                    // Auto-heal logic using config
+                    if (autoHealEnabled) {
+                        p.hp = Math.min(100, p.hp + 2 * dt);
+                    }
+
+                    // Utility check: find nearest cop to player
+                    const nearestCop = utils.getNearestCop(p.x, p.y, 250);
+                    if (nearestCop) {
+                        // Custom mod logic when a cop is within 250px radius
                     }
                 });
             });
@@ -88,27 +86,32 @@ Other scripts can register themselves to the Mod Helper framework using `window.
 
 ---
 
-## 🛠️ Core Framework API Reference
+## 🛠️ API & Framework Reference
 
-The callback object passed to your registered plugin provides three main interfaces: `api`, `helper`, and `config`.
+When your sub-mod registers via `GTOModHelper.register(manifest, callback)`, your callback receives an isolated context object containing the following tools:
 
 ### 1. `api` (Direct Game Engine Access)
-* `api.state` — Live game state variables (`player`, `wanted`, `heat`, `score`, `paused`, `shake`, `cam`).
-* `api.collections` — Active live arrays (`cars`, `peds`, `cops`, `buildings`, `parks`, `particles`).
+* `api.state` — Live game state object (`player`, `wanted`, `heat`, `score`, `paused`, `shake`, `cam`).
+* `api.collections` — Direct references to live arrays (`cars`, `peds`, `cops`, `buildings`, `parks`, `particles`).
 * `api.actions` — Built-in game triggers (`spawnCop()`, `respawnPlayer()`, `toggleCar()`, `shoot()`).
-* `api.utils` — Physics and math helpers (`burst()`, `crime()`, `hitsBuilding()`, `rand()`, `randInt()`).
-* `api.on('update', callback(dt))` — Hook into the main physics/frame update loop.
+* `api.utils` — Physics and math functions (`burst()`, `crime()`, `hitsBuilding()`, `rand()`, `randInt()`).
+* `api.on('update', callback(dt))` — Hook into the core physics and frame update loop.
 
 ### 2. `helper` (Framework Utility Methods)
-* `helper.log(modName, message)` — Prints a styled, prefixed console log.
-* `helper.notify(title, message, durationMs)` — Triggers an in-game toast message on the HUD.
-* `helper.registerUISection(sectionId, renderFn)` — Injects custom HTML elements into the main Mod Helper dashboard menu (`F2`).
+* `helper.log(modName, message)` — Prints a standardized, styled console log prefixed with your mod's name.
+* `helper.notify(title, message, durationSec)` — Triggers an in-game toast banner notification on the HUD.
 
-### 3. `config` (Persistent Storage)
-* `config.get(key, defaultValue)` — Retrieves a saved configuration value from Tampermonkey storage, scoped specifically to your mod's `id`.
-* `config.set(key, value)` — Saves a configuration value permanently.
+### 3. `config` (Scoped Persistent Storage)
+* `config.get(key, defaultValue)` — Retrieves a saved configuration value from Tampermonkey storage, safely scoped to your mod's unique `id`.
+* `config.set(key, value)` — Permanently saves a configuration value.
+* `config.remove(key)` — Deletes a stored configuration key.
 
----
+### 4. `events` (Custom Event Bus)
+* `events.on(eventName, callback)` — Listen to core engine events dispatched by the framework. Supported event triggers include:
+  * `'carJacked'` — Fired when the player enters or jacks a vehicle (`{ player, car }`).
+  * `'crimeCommitted'` — Fired when the player's wanted level increases (`{ wantedLevel, delta }`).
 
-## ⌨️ Default Hotkeys
-* **`F2`** — Toggle the Mod Helper master dashboard overlay.
+### 5. `utils` (Advanced Entity Helpers)
+* `utils.getNearestPed(x, y, maxDist)` — Returns the closest active pedestrian object within range, or `null`.
+* `utils.getNearestCop(x, y, maxDist)` — Returns the closest active police cruiser within range, or `null`.
+* `utils.spawnCustomPed(x, y, skin, shirt)` — Spawns a custom pedestrian entity at world coordinates `(x, y)` with custom color hex strings.
